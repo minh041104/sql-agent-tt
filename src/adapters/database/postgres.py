@@ -49,12 +49,19 @@ class PostgresClient(DatabaseClient):
         max_size: int = 5,
         connect_timeout: int = config.POSTGRES_CONNECT_TIMEOUT,
         pool_timeout: int = config.POSTGRES_POOL_TIMEOUT,
+        search_path: str | None = None,
     ) -> None:
         conninfo = (
             f"host={host} port={port} user={user} "
             f"password={password} dbname={dbname} connect_timeout={connect_timeout}"
         )
         self._conninfo = conninfo
+        pool_kwargs: dict[str, Any] = {"row_factory": dict_row}
+        if search_path:
+            # Applied to every new connection in the pool — cheaper and safer
+            # than prepending SET LOCAL to every query. Used by the BIRD
+            # benchmark adapter where each BIRD DB is a Postgres schema.
+            pool_kwargs["options"] = f"-c search_path={search_path}"
         self._pool = ConnectionPool(
             conninfo=conninfo,
             min_size=min_size,
@@ -62,7 +69,7 @@ class PostgresClient(DatabaseClient):
             open=False,
             timeout=pool_timeout,
             reconnect_timeout=pool_timeout,
-            kwargs={"row_factory": dict_row},
+            kwargs=pool_kwargs,
         )
         self._dbname = dbname
         self._host = host
@@ -70,6 +77,7 @@ class PostgresClient(DatabaseClient):
         self._user = user
         self._connect_timeout = connect_timeout
         self._pool_timeout = pool_timeout
+        self._search_path = search_path
 
     @classmethod
     def from_spec(cls, spec: ConnectionSpec) -> "PostgresClient":

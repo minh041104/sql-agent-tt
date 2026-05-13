@@ -28,6 +28,11 @@ _SQL_AGENT_PROFILES: tuple[SQLAgentProfile, ...] = (
         prompt=STARTER_SYSTEM_PROMPT,
     ),
     SQLAgentProfile(
+        name="sql_agent_with_retry",
+        description="SQL agent wrapped in an explicit self-correction loop that re-invokes the agent up to 3 times when execute_sql fails.",
+        prompt=STARTER_SYSTEM_PROMPT,
+    ),
+    SQLAgentProfile(
         name="analysis_agent",
         description="Interprets query results: trends, comparisons, anomalies, drivers.",
         prompt=ANALYSIS_SYSTEM_PROMPT,

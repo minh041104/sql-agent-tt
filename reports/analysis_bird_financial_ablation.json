@@ -1,0 +1,819 @@
+{
+  "dataset": "bird_financial",
+  "n_questions": 14,
+  "conditions": [
+    {
+      "condition": "tools_off",
+      "metrics": {
+        "routing_accuracy": 0.14285714285714285,
+        "specialized_tool_usage_rate": 0.0,
+        "final_answer_rate": 1.0,
+        "avg_elapsed_seconds": 6.93
+      },
+      "results": [
+        {
+          "question_id": 1,
+          "question": "Tìm các giao dịch (trans) có số tiền cao bất thường so với mặt bằng chung. Dùng zscore với ngưỡng 3.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Có **29.851** giao dịch có **zscore > 3**, chiếm **2,83%** tổng số giao dịch; mức tiền trung bình toàn bộ là **5.924,21**, độ lệch chuẩn **9.522,70**, và giao dịch lớn nhất đạt **87.400** với zscore **8,56**.\n\n↓ Phân bố bất thường cao — Các giao dịch vượt ngưỡng tập trung ở vùng tiền rất lớn so với mặt bằng chung; nhiều bản ghi nằm quanh **74k–87k**, nên đây là nhóm đuôi phải rõ rệt.  \n→ Mẫu giao dịch nổi bật — Phần lớn outlier có `type = VYDAJ` và `operation = VYBER`; cũng có một cụm `PRIJEM / PREVOD Z UCTU` với số tiền gần như lặp lại theo chu kỳ.  \n⚠ Rủi ro cần lưu ý — Z-score dựa trên toàn bộ phân phối nên các giao dịch định kỳ lớn có thể bị gắn nhãn bất thường dù là hành vi hợp lệ; nên kiểm tra thêm theo `account_id` hoặc theo loại giao dịch để giảm false positive.  \n📅 Mức ngưỡng — Với ngưỡng **3σ**, tập outlier không quá nhỏ (**2,83%**), cho thấy dữ liệu có đuôi dày và không hoàn toàn tuân theo phân phối chuẩn.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 11.13
+        },
+        {
+          "question_id": 2,
+          "question": "Có khoản vay (loan) nào có giá trị quá lớn so với phần còn lại không? Hãy dùng phương pháp IQR fence.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Có, theo IQR fence thì có **18/682 khoản vay** bị xem là quá lớn; ngưỡng trên là **426,537**, trong khi khoản lớn nhất là **590,820**.\n\n- ↑ Ngưỡng IQR — Q1 = **66,732**, Q3 = **210,654**, IQR = **143,922**; fence trên = **426,537** nên bất kỳ khoản vay nào lớn hơn mức này đều là outlier.\n- ↑ Mức độ lệch — khoản vay lớn nhất (**590,820**) cao hơn ngưỡng trên **164,283**; đây là mức vượt khá xa so với phần còn lại.\n- ↑ Danh sách outlier — 18 khoản vay vượt fence, tập trung chủ yếu trong khoảng **428,784–590,820**.\n- 📅 Hàm ý dữ liệu — các khoản vay “lớn bất thường” này không chỉ là một vài điểm lẻ tẻ mà chiếm khoảng **2.64%** tổng số khoản vay, nên đáng kiểm tra thêm theo khách hàng, kỳ hạn và trạng thái.",
+          "final_answer_present": true,
+          "tool_errors": [
+            "SQL error: aggregate function calls cannot be nested LINE 8:   SUM(CASE WHEN amount > percentile_cont(0.75) WITHIN GROUP ...                                  ^"
+          ],
+          "elapsed_seconds": 12.51
+        },
+        {
+          "question_id": 3,
+          "question": "Quận (district) nào có số lượng tài khoản cao bất thường so với các quận khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận **Hl.m. Praha** có số lượng tài khoản **554**, cao bất thường nhất so với các quận khác, vượt trung bình khoảng **495.56** tài khoản và có **z-score 8.22**.\n\n- ↑ **Ngoại lệ rất rõ** — Hl.m. Praha đứng đầu xa so với phần còn lại; mức chênh lệch lớn đến mức đây gần như chắc chắn là outlier theo phân bố số tài khoản.\n- → **Nhóm theo sau thấp hơn nhiều** — quận cao tiếp theo chỉ là **Karvina (152)**, **Ostrava - mesto (135)** và **Brno - mesto (128)**, tức chưa bằng 1/4 của Praha.\n- 📅 **Bối cảnh phân bố chung** — số tài khoản trung bình mỗi quận chỉ khoảng **58.44**, nên Praha cao gấp gần **9.5 lần** mức trung bình.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.98
+        },
+        {
+          "question_id": 4,
+          "question": "Loại giao dịch (k_symbol) nào có tổng amount cao bất thường so với các loại còn lại?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Tổng amount cao nhất thuộc về **SIPO** với **498,506,416**, vượt xa các loại còn lại.\n\n- ↑ **SIPO dẫn đầu áp đảo** — Tổng amount của SIPO cao nhất, lớn hơn **DUCHOD** khoảng **331,034,298** và hơn nhóm không gắn `k_symbol` khoảng **389,886,783**.\n- ↑ **Nhóm tạo giá trị lớn tiếp theo** — **DUCHOD** đứng thứ 2 với **167,472,118**, còn nhóm trống `k_symbol` đứng thứ 3 với **108,619,633**; đây là 3 nhóm đóng góp phần lớn tổng amount.\n- ↓ **Các loại còn lại thấp hơn nhiều** — **UVER** chỉ đạt **55,253,001**, trong khi **UROK**, **POJISTNE**, **SLUZBY** và **SANKC. UROK** đều thấp hơn đáng kể, cho thấy phân bố tổng amount rất lệch.\n- ⚠ **Bất thường về quy mô giao dịch** — Nếu xét “cao bất thường” so với các loại còn lại, **SIPO** là nhóm nổi bật nhất vì tổng amount của nó lớn hơn hẳn mọi nhóm khác, không phải chỉ nhỉnh hơn mà là vượt trội rõ rệt.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.04
+        },
+        {
+          "question_id": 5,
+          "question": "Tổng giá trị giao dịch tháng gần nhất thay đổi thế nào so với tháng trước?",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Tổng giá trị giao dịch tháng gần nhất (**1998-12**) tăng **22,853,536** so với tháng trước (**1998-11**), tương đương **+15.35%**.\n\n- ↑ Mức tăng rõ rệt — tổng giao dịch từ **148,843,990** lên **171,697,526**, cho thấy tháng gần nhất cao hơn đáng kể so với tháng trước.\n- 📅 Theo tháng — đây là so sánh giữa **tháng gần nhất** và **tháng liền trước**, nên phản ánh biến động ngắn hạn chứ chưa phải xu hướng dài hạn.\n- → Chưa thấy dấu hiệu đảo chiều — vì chỉ có 2 tháng được so sánh ở đây, chưa đủ để kết luận tăng trưởng bền vững hay bất thường.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.58
+        },
+        {
+          "question_id": 6,
+          "question": "So sánh số lượng tài khoản mới mở theo từng năm trong dữ liệu.",
+          "expected_tool": "compare_periods",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "make_chart"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Số tài khoản mới mở biến động khá mạnh theo năm, cao nhất là **1996: 1.363** tài khoản và thấp nhất là **1994: 439** tài khoản.\n\n```chart\n{\"title\":\"Số tài khoản mới mở theo năm\",\"type\":\"bar\",\"data\":[{\"label\":\"1993\",\"value\":1139.0},{\"label\":\"1994\",\"value\":439.0},{\"label\":\"1995\",\"value\":661.0},{\"label\":\"1996\",\"value\":1363.0},{\"label\":\"1997\",\"value\":898.0}],\"value_format\":\"number\",\"color\":\"teal\",\"y_label\":\"tài khoản\"}\n```\n\n↑ 1996 dẫn đầu — tăng mạnh so với các năm còn lại, cao hơn **97%** so với 1994 và nhỉnh hơn **20%** so với 1993.  \n↓ 1994 chạm đáy — chỉ **439** tài khoản, giảm **61%** so với 1993.  \n↘ Sau đỉnh 1996, 1997 giảm còn **898** — thấp hơn **34%** so với 1996 nhưng vẫn cao hơn 1994 và 1995.  \n📅 Giai đoạn 1993–1997 — tổng số tài khoản mở mới cho thấy xu hướng không đều, với một nhịp tăng mạnh giữa kỳ rồi hạ nhiệt vào năm cuối.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.98
+        },
+        {
+          "question_id": 7,
+          "question": "Tổng tiền cho vay (loan amount) quý này so với quý trước thay đổi ra sao?",
+          "expected_tool": "compare_periods",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Tổng tiền cho vay **quý gần nhất** là **3,822,216**, giảm so với **quý trước** là **6,137,964** một mức **-2,315,748** tương đương **-37.73%**.\n\n- ↓ Giảm mạnh theo quý — tổng loan amount quý này thấp hơn quý trước gần **2.32 triệu**, cho thấy quy mô giải ngân đang co lại rõ rệt.\n- 📅 Mốc thời gian — quý hiện tại là **1998-10-01**, quý trước là **1998-07-01**.\n- ⚠ Cần theo dõi — mức giảm gần **38%** là khá lớn, nên kiểm tra thêm theo trạng thái khoản vay, kỳ hạn hoặc nhóm khách hàng để tìm nguyên nhân.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.51
+        },
+        {
+          "question_id": 8,
+          "question": "So sánh số lượng giao dịch tháng gần nhất với tháng trước, chia theo từng loại type.",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Tháng gần nhất là **1998-12** có **23.553** giao dịch, giảm **1.788** giao dịch so với **1998-11** (**25.341**).\n\n- ↓ **VYDAJ giảm mạnh nhất** — từ **15.147** xuống **13.654**, giảm **1.493** giao dịch (**-9,9%**); đây là nguồn giảm lớn nhất, đóng góp khoảng **83,4%** mức giảm chung.\n- ↓ **PRIJEM cũng giảm** — từ **9.742** xuống **9.447**, giảm **295** giao dịch (**-3,0%**); là yếu tố giảm thứ hai, nhưng tác động nhỏ hơn nhiều so với VYDAJ.\n- → **VYBER giữ nguyên** — cả hai tháng đều ở mức **452** giao dịch, nên không ảnh hưởng đến biến động tổng.\n- 📅 **Bức tranh theo loại** — tổng giao dịch giảm chủ yếu do sụt ở nhóm **VYDAJ**, còn các nhóm khác tương đối ổn định.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.73
+        },
+        {
+          "question_id": 9,
+          "question": "Giữa hai tháng gần nhất, loại k_symbol nào đóng góp lớn nhất vào sự thay đổi tổng amount giao dịch?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Giữa 2 tháng gần nhất, **k_symbol None** đóng góp lớn nhất vào thay đổi tổng amount giao dịch, với **+22,954,161** và chiếm **99.01%** mức biến động.\n\n↗ Đóng góp áp đảo — Nhóm `None` tăng mạnh từ **124,483,196** lên **147,437,357**, gần như toàn bộ thay đổi tổng amount đến từ nhóm này.\n\n↘ Các nhóm còn lại rất nhỏ — `SLUZBY` giảm **76,840**, `SIPO` giảm **52,658**, nhưng tác động cộng gộp rất thấp so với nhóm dẫn đầu.\n\n📅 Hai tháng gần nhất — So sánh theo tổng amount của từng `k_symbol` giữa tháng mới nhất và tháng liền trước, nên kết luận phản ánh đúng biến động ngắn hạn gần nhất.\n\n⚠ Lưu ý dữ liệu — `None` là nhóm không có nhãn `k_symbol` hoặc giá trị null/khuyết, vì vậy nếu muốn phân tích nguyên nhân kinh doanh, nên kiểm tra riêng các giao dịch thiếu phân loại.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.83
+        },
+        {
+          "question_id": 10,
+          "question": "So với năm trước, loại giao dịch (type) nào đóng góp lớn nhất vào thay đổi tổng amount?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Dữ liệu hiện chỉ có **năm 2012** nên **không thể so với năm trước** để xác định type nào đóng góp lớn nhất vào thay đổi tổng amount.\n\n- 📅 Phạm vi thời gian — Bảng `transactions_1k` có dữ liệu từ **2012-08-23** đến **2012-08-26**, toàn bộ đều thuộc **năm 2012**.\n- ⚠ Thiếu mốc so sánh — Không có dữ liệu của **năm trước** trong bảng này, nên mọi phép so sánh YoY đều không xác định.\n- → Kết luận tạm thời — Muốn trả lời đúng câu hỏi “type nào đóng góp lớn nhất”, cần thêm dữ liệu ít nhất của **năm 2011** hoặc một bảng giao dịch nhiều năm hơn.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 7.01
+        },
+        {
+          "question_id": 11,
+          "question": "Quận nào đóng góp nhiều nhất vào sự thay đổi số lượng tài khoản mới giữa hai năm gần nhất?",
+          "expected_tool": "decompose_change",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận **114200** đóng góp nhiều nhất vào thay đổi số lượng tài khoản mới giữa hai năm gần nhất, với **+6 tài khoản** (**12** so với **6**, tức **+100%**).\n\n- ↑ Đóng góp lớn nhất — Quận 114200 có mức tăng tuyệt đối cao nhất trong các quận, nên đây là nguồn kéo tăng chính của toàn bộ chỉ tiêu.\n- 📅 So sánh 2 năm gần nhất — Năm gần nhất quận này đạt **12** tài khoản mới, cao hơn năm trước **6** tài khoản.\n- → Ý nghĩa — Vì chênh lệch là tăng gấp đôi, quận này đáng được ưu tiên kiểm tra xem có thay đổi về hoạt động kinh doanh, mở rộng tệp khách hàng hay chính sách mở tài khoản.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.14
+        },
+        {
+          "question_id": 12,
+          "question": "Tài khoản nào có số dư trung bình (balance) cao bất thường so với mặt bằng chung của các tài khoản khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Một số tài khoản có **số dư trung bình rất cao bất thường** so với mặt bằng chung, nổi bật nhất là **account_id 8212** với **avg_balance ≈ 81,193** và **z-score 2.94**.\n\n- ↑ **Top bất thường** — `8212`, `4321`, `10711` là 3 tài khoản có avg_balance cao nhất trong nhóm lệch chuẩn, đều trên ngưỡng **+2 độ lệch chuẩn** so với toàn bộ tài khoản.\n- 📅 **Quy mô dữ liệu đủ lớn** — Các tài khoản này có số giao dịch tương đối dày (**86–469** giao dịch), nên mức balance trung bình cao không phải do quá ít quan sát.\n- ⚠ **Mức lệch đáng chú ý** — Khoảng cách của tài khoản đứng đầu so với mặt bằng chung đủ lớn để xem là outlier ở cấp tài khoản; nếu cần, có thể kiểm tra thêm lịch sử balance theo thời gian để xác định là tăng đột biến hay duy trì ổn định.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.02
+        },
+        {
+          "question_id": 13,
+          "question": "Có bao nhiêu khoản vay đang trong trạng thái 'A' (đã hoàn thành đúng hạn)?",
+          "expected_tool": "execute_sql_only",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "Có **203** khoản vay đang ở trạng thái **'A'** (đã hoàn thành đúng hạn).",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.17
+        },
+        {
+          "question_id": 14,
+          "question": "Liệt kê 5 quận có nhiều tài khoản nhất, kèm tên quận và số lượng tài khoản.",
+          "expected_tool": "execute_sql_only",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "5 quận có nhiều tài khoản nhất là **north Moravia (793)**, **south Moravia (778)**, **central Bohemia (574)**, **Prague (554)** và **east Bohemia (544)**.\n\n- ↑ Dẫn đầu — north Moravia có **793** tài khoản, nhỉnh hơn south Moravia **15** tài khoản.\n- → Top 2 khá sát nhau — south Moravia đạt **778**, cho thấy mức tập trung tài khoản ở hai quận này gần tương đương.\n- ↓ Nhóm sau giảm rõ — từ central Bohemia (**574**) xuống Prague (**554**) và east Bohemia (**544**) thấp hơn đáng kể so với top 2.\n- 📅 Phân bố theo quận — dữ liệu cho thấy tài khoản tập trung mạnh ở một vài quận lớn, thay vì trải đều giữa các quận.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.39
+        }
+      ]
+    },
+    {
+      "condition": "tools_on",
+      "metrics": {
+        "routing_accuracy": 0.5714285714285714,
+        "specialized_tool_usage_rate": 0.42857142857142855,
+        "final_answer_rate": 1.0,
+        "avg_elapsed_seconds": 7.308571428571428
+      },
+      "results": [
+        {
+          "question_id": 1,
+          "question": "Tìm các giao dịch (trans) có số tiền cao bất thường so với mặt bằng chung. Dùng zscore với ngưỡng 3.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Có **10 giao dịch** có số tiền cao bất thường theo z-score > **3**, với mức cao nhất là **87,400** và z-score **8.556**.\n\n⚠ Mức bất thường rất mạnh — các giao dịch top đầu đều nằm trong khoảng **80,100–87,400**, cao hơn rất xa so với mặt bằng chung của bảng `trans.amount`.\n\n→ Phân bố lệch phải rõ rệt — nhóm giá trị cao này là các outlier theo chuẩn z-score, nên khả năng là giao dịch lớn hiếm gặp hơn là biến động bình thường.\n\n📅 Kết quả này chỉ phản ánh các giao dịch vượt ngưỡng bất thường ở hiện tại; nếu bạn muốn, tôi có thể tiếp tục lọc theo **ngày / loại giao dịch / ngân hàng** để tìm nhóm nào gây ra các outlier này.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.72
+        },
+        {
+          "question_id": 2,
+          "question": "Có khoản vay (loan) nào có giá trị quá lớn so với phần còn lại không? Hãy dùng phương pháp IQR fence.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Có — theo IQR fence, có **18/682 khoản vay (2.64%)** có giá trị vượt ngưỡng bất thường trên là **426,537**.\n\n↓ Nhóm khoản vay lớn bất thường — 18 khoản vượt upper fence, tập trung ở vùng **468,060 đến 590,820**, cao hơn rõ rệt so với phần còn lại.  \n📅 Mốc phân vị — Q1 = **66,732**, Q3 = **210,654**, nên IQR khá rộng (**143,922**) nhưng vẫn chỉ ra một đuôi phải dài.  \n⚠ Rủi ro tập trung — Các khoản này đều có amount rất cao; nên kiểm tra thêm theo **status**, **duration** và **account_id** để xem có cùng một phân khúc hay không.",
+          "final_answer_present": true,
+          "tool_errors": [
+            "analysis tool error: SQL failed: function round(double precision, integer) does not exist LINE 14:        round((t.\"amount\"::numeric - f.q3) / NULLIF(f.iqr, 0)...                 ^ HINT:  No function "
+          ],
+          "elapsed_seconds": 17.94
+        },
+        {
+          "question_id": 3,
+          "question": "Quận (district) nào có số lượng tài khoản cao bất thường so với các quận khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận **1** có số lượng tài khoản **554**, cao bất thường so với mặt bằng chung (**trung bình 58.44**, **trung vị 48**).\n\n↓ Quận 1 là ngoại lệ rõ rệt — số tài khoản của quận này cao khoảng **9.5 lần** mức trung bình và hơn hẳn nhóm kế tiếp.\n↓ Nhóm theo sau vẫn khá cao nhưng không cùng “đẳng cấp” — quận **70: 152**, **74: 135**, **54: 128**; tất cả đều thấp hơn Quận 1 rất nhiều.\n⚠ Độ lệch lớn — độ lệch chuẩn toàn bộ chỉ **60.32**, trong khi Quận 1 đạt **554**, cho thấy đây là outlier mạnh chứ không phải dao động bình thường.\n📅 Mẫu hình phân bố — phần lớn quận còn lại tập trung quanh mức **48–58** tài khoản, nên Quận 1 là điểm cần kiểm tra thêm nếu muốn xác minh dữ liệu hoặc lý do kinh doanh đặc thù.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 7.18
+        },
+        {
+          "question_id": 4,
+          "question": "Loại giao dịch (k_symbol) nào có tổng amount cao bất thường so với các loại còn lại?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Loại giao dịch có tổng amount cao bất thường là **k_symbol = (NULL)**, với **5,373,574,293** — cao vượt trội so với nhóm kế tiếp là **SIPO: 498,506,416**.\n\n↑ Nhóm áp đảo — `k_symbol` trống/NULL chiếm phần lớn tổng amount, nên đây là nguồn đóng góp chính vào tổng giao dịch.\n↓ Khoảng cách rất lớn — Tổng amount của nhóm NULL cao hơn SIPO khoảng **10.8 lần**, cho thấy phân phối bị lệch mạnh.\n→ Các nhóm còn lại nhỏ hơn nhiều — **DUCHOD 167,472,118**, **(blank) 108,619,633**, **UVER 55,253,001** đều thấp hơn xa nhóm NULL.\n⚠ Lưu ý dữ liệu — Có cả giá trị **NULL** và chuỗi rỗng trong `k_symbol`, nên nếu chuẩn hóa lại nhãn có thể ảnh hưởng cách đọc insight.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.01
+        },
+        {
+          "question_id": 5,
+          "question": "Tổng giá trị giao dịch tháng gần nhất thay đổi thế nào so với tháng trước?",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "compare_periods",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [
+            "compare_periods"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tháng gần nhất có **19.678** tổng giá trị giao dịch và **không thể tính so với tháng trước** vì dữ liệu hiện chỉ có **1 tháng**.\n\n- 📅 Dữ liệu theo tháng — chỉ thấy **2012-08** với tổng **19.678**, nên chưa có tháng liền trước để đối chiếu.\n- ⚠ Thiếu kỳ so sánh — muốn trả lời “tăng/giảm bao nhiêu” cần ít nhất **2 tháng dữ liệu**.\n- → Nếu bạn muốn, tôi có thể kiểm tra theo **ngày/tuần** hoặc phân tích thêm theo **khách hàng/cửa hàng/sản phẩm** từ bộ dữ liệu hiện có.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.75
+        },
+        {
+          "question_id": 6,
+          "question": "So sánh số lượng tài khoản mới mở theo từng năm trong dữ liệu.",
+          "expected_tool": "compare_periods",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "make_chart"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Số tài khoản mới mở biến động theo năm, cao nhất là **1996 với 1.363** tài khoản và thấp nhất là **1994 với 439** tài khoản.\n\n```chart\n{\"title\":\"Số tài khoản mới mở theo năm\",\"type\":\"bar\",\"data\":[{\"label\":\"1993\",\"value\":1139.0},{\"label\":\"1994\",\"value\":439.0},{\"label\":\"1995\",\"value\":661.0},{\"label\":\"1996\",\"value\":1363.0},{\"label\":\"1997\",\"value\":898.0}],\"value_format\":\"number\",\"color\":\"teal\",\"y_label\":\"tài khoản\"}\n```\n\n↑ **1996 bứt phá** — tăng lên **1.363**, cao hơn **224** tài khoản so với 1993 và là mức đỉnh của giai đoạn.\n\n↓ **1994 chạm đáy** — chỉ **439** tài khoản, thấp hơn **61%** so với 1993.\n\n↘ **Sau đỉnh 1996 giảm lại** — 1997 còn **898**, giảm **465** tài khoản, tương đương khoảng **34%** so với 1996.\n\n→ **Xu hướng toàn kỳ không tăng đều** — số tài khoản mới mở dao động mạnh qua các năm, cho thấy tăng trưởng chưa ổn định.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.68
+        },
+        {
+          "question_id": 7,
+          "question": "Tổng tiền cho vay (loan amount) quý này so với quý trước thay đổi ra sao?",
+          "expected_tool": "compare_periods",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "compare_periods"
+          ],
+          "specialized_tools_called": [
+            "compare_periods"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tổng tiền cho vay trong quý gần nhất đã **giảm 2.315.748** so với quý trước, tương đương **-37,73%**.\n\n- ↓ Mức giảm đáng kể — từ **6.137.964** xuống **3.822.216**, cho thấy quy mô cho vay quý này thấp hơn rõ rệt.\n- 📅 So sánh theo quý — dữ liệu đang xét là **quý 1998-10-01** so với **quý 1998-07-01**.\n- → Xu hướng trước đó — quý 1998-07-01 vẫn còn ở mức cao hơn quý 1998-04-01 (**6.137.964** so với **6.821.328**), nên đợt giảm hiện tại là một cú hạ mạnh sau giai đoạn biến động.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.02
+        },
+        {
+          "question_id": 8,
+          "question": "So sánh số lượng giao dịch tháng gần nhất với tháng trước, chia theo từng loại type.",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "get_schema",
+            "get_schema",
+            "execute_sql",
+            "execute_sql",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Không thể so sánh theo **type** vì bảng giao dịch hiện tại chỉ có **1.000 giao dịch trong tháng 2012-08** và cột **type** từ bảng `card` khi join vào đều đang **NULL**.\n\n- ⚠ Thiếu dữ liệu type — kết quả join `transactions_1k` với `card` cho thấy **100% giao dịch không gắn được type**, nên chưa thể chia theo từng loại.\n- 📅 Phạm vi thời gian — dữ liệu chỉ có **1 tháng (2012-08)**, vì vậy cũng **không có tháng trước** để so sánh MoM.\n- → Kết luận tạm thời — với dataset hiện tại, chỉ xác nhận được tổng số giao dịch là **1.000**, chưa đủ để phân tích theo type hay theo thời gian.\n\nNếu bạn muốn, tôi có thể tiếp tục kiểm tra bảng khác có dữ liệu giao dịch đầy đủ hơn để so sánh tháng gần nhất với tháng trước.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 12.23
+        },
+        {
+          "question_id": 9,
+          "question": "Giữa hai tháng gần nhất, loại k_symbol nào đóng góp lớn nhất vào sự thay đổi tổng amount giao dịch?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "decompose_change"
+          ],
+          "specialized_tools_called": [
+            "decompose_change"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Trong hai tháng gần nhất, **k_symbol NULL** là nhóm đóng góp lớn nhất vào thay đổi tổng amount giao dịch, với **+147,437,357**; đây thực chất là xu hướng đảo chiều từ **0** lên mức lớn trong tháng gần nhất.\n\n- ↑ **Nhóm NULL dẫn dắt tăng trưởng** — k_symbol bị NULL tăng từ **0** lên **147,437,357**, chiếm **54.18%** tổng mức biến động tuyệt đối giữa hai tháng.\n- ↓ **Nhóm không gán nhãn ở tháng trước giảm mạnh** — một nhóm NULL khác ở chiều ngược lại giảm từ **124,483,196** xuống **0**, chiếm **45.74%** biến động; hai dòng này cho thấy dữ liệu k_symbol có khả năng bị thiếu/không nhất quán giữa hai tháng.\n- → **Các k_symbol có nhãn ổn định hơn** — các nhóm như **SIPO** (**-52,658**) gần như đi ngang, **UROK** (**+36,705**) và **UVER** (**+27,405**) chỉ đóng góp rất nhỏ vào thay đổi chung.\n- ⚠ **Lưu ý chất lượng dữ liệu** — vì phần lớn biến động đến từ giá trị **NULL**, nên nếu muốn kết luận theo nghiệp vụ thì nên lọc/chuẩn hóa k_symbol trước khi phân tích sâu.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.74
+        },
+        {
+          "question_id": 10,
+          "question": "So với năm trước, loại giao dịch (type) nào đóng góp lớn nhất vào thay đổi tổng amount?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Loại giao dịch đóng góp lớn nhất vào thay đổi tổng amount so với năm trước là **VYDAJ**, với **+98.8 triệu**; sát ngay sau là **PRIJEM** với **+96.3 triệu**.\n\n📅 So sánh năm gần nhất vs năm trước — tổng amount tăng ở cả 3 type, nhưng phần tăng tập trung chủ yếu vào VYDAJ và PRIJEM.  \n↑ VYDAJ dẫn đầu đóng góp — tăng **98.8 triệu**, chiếm khoảng **47.9%** của tổng mức thay đổi.  \n↑ PRIJEM bám sát — tăng **96.3 triệu**, đóng góp khoảng **46.6%**, gần ngang VYDAJ.  \n↑ VYBER tăng nhưng nhỏ — tăng **11.4 triệu**, chỉ đóng góp khoảng **5.5%**, nên không phải động lực chính.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 9.28
+        },
+        {
+          "question_id": 11,
+          "question": "Quận nào đóng góp nhiều nhất vào sự thay đổi số lượng tài khoản mới giữa hai năm gần nhất?",
+          "expected_tool": "decompose_change",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận có mức tăng số lượng tài khoản mới lớn nhất giữa hai năm gần nhất là **south Moravia**, tăng **+6** tài khoản mới so với năm trước đó.\n\n↑ Dẫn đầu thay đổi — `south Moravia` có mức tăng tuyệt đối lớn nhất trong các quận được liệt kê, từ **6** lên **12** tài khoản mới.  \n→ Nhóm kế tiếp — `north Moravia` tăng **+4**, thấp hơn đáng kể so với quận đứng đầu.  \n↘ Mức tăng còn lại — Một số quận khác chỉ tăng **+3** đến **+1**, cho thấy phần lớn quận biến động nhẹ.  \n⚠ Lưu ý dữ liệu — Có nhiều dòng cùng tên `south Moravia`, nên nếu cần phân tích chính xác theo địa bàn, nên kiểm tra thêm `district_id` để tách các quận trùng nhãn.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.13
+        },
+        {
+          "question_id": 12,
+          "question": "Tài khoản nào có số dư trung bình (balance) cao bất thường so với mặt bằng chung của các tài khoản khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Có một nhóm tài khoản có **balance trung bình rất cao**, nổi bật nhất là **account_id 8212** với **81,192.82**, cao hơn mặt bằng chung khoảng **2.94 độ lệch chuẩn**.\n\n↑ Tài khoản nổi bật — `8212` đứng đầu với **81,192.82**, theo sau là `4321` (**79,906.28**) và `10711` (**79,272.12**); đây đều là các tài khoản có mức trung bình cao bất thường so với phần còn lại.  \n📅 Mức độ bất thường — Các tài khoản trong top này đều có z-score khoảng **2.59–2.94**, tức là nằm rất xa trung tâm phân phối balance trung bình.  \n→ Độ tin cậy quan sát — Các tài khoản này có số giao dịch khá lớn (**86–469** giao dịch), nên mức balance cao không chỉ là do mẫu quá nhỏ.  \n⚠ Lưu ý diễn giải — Kết quả đang dựa trên **balance trung bình theo giao dịch trong `trans`**, nên đây là tài khoản có số dư giao dịch cao bất thường, không nhất thiết là số dư cuối kỳ hay số dư tài khoản ngân hàng thực tế.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 10.33
+        },
+        {
+          "question_id": 13,
+          "question": "Có bao nhiêu khoản vay đang trong trạng thái 'A' (đã hoàn thành đúng hạn)?",
+          "expected_tool": "execute_sql_only",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "Có **203** khoản vay đang ở trạng thái **'A'** (đã hoàn thành đúng hạn).",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 3.34
+        },
+        {
+          "question_id": 14,
+          "question": "Liệt kê 5 quận có nhiều tài khoản nhất, kèm tên quận và số lượng tài khoản.",
+          "expected_tool": "execute_sql_only",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "5 quận có nhiều tài khoản nhất là **north Moravia (793)**, **south Moravia (778)**, **central Bohemia (574)**, **Prague (554)** và **east Bohemia (544)**.\n\n- ↑ North Moravia dẫn đầu — có **793 tài khoản**, nhỉnh hơn South Moravia **15 tài khoản**.\n- ↑ South Moravia bám sát — đạt **778 tài khoản**, chỉ thấp hơn quận đứng đầu khoảng **1,9%**.\n- → Nhóm xếp sau khá gần nhau — từ **574 đến 544 tài khoản**, chênh lệch không lớn giữa vị trí 3–5.\n- 📅 Bức tranh phân bổ — tài khoản tập trung nhiều ở các quận lớn/đông dân, cho thấy sự tập trung địa lý khá rõ.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.97
+        }
+      ]
+    },
+    {
+      "condition": "tools_on_few_shot",
+      "metrics": {
+        "routing_accuracy": 0.7142857142857143,
+        "specialized_tool_usage_rate": 0.6428571428571429,
+        "final_answer_rate": 1.0,
+        "avg_elapsed_seconds": 7.130714285714285
+      },
+      "results": [
+        {
+          "question_id": 1,
+          "question": "Tìm các giao dịch (trans) có số tiền cao bất thường so với mặt bằng chung. Dùng zscore với ngưỡng 3.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Các giao dịch trong `trans` có số tiền **bất thường cao** đã được phát hiện bằng z-score > **3**; mức cao nhất là **87,400** với z-score **8.556**.\n\n- ⚠ Mức đột biến rất mạnh — Các giá trị nổi bật đều nằm quanh **80,100–87,400**, cao hơn mặt bằng chung hơn **7.7–8.6 độ lệch chuẩn**.\n- ↑ Cụm giá trị bất thường — Danh sách top 10 cho thấy nhiều giao dịch có số tiền gần nhau, gợi ý một nhóm giao dịch lớn lặp lại chứ không chỉ 1 điểm đơn lẻ.\n- 📅 Ngữ cảnh phương pháp — Kết quả dùng **z-score ngưỡng 3**, nên chỉ những giao dịch thật sự lệch xa trung bình mới được giữ lại.\n- → Dữ liệu hiện tại — Chưa có thêm chiều phân tích như `bank`, `operation` hay `type`; nếu cần, có thể tiếp tục bóc tách để tìm nhóm nào tạo ra các giao dịch lớn này.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.3
+        },
+        {
+          "question_id": 2,
+          "question": "Có khoản vay (loan) nào có giá trị quá lớn so với phần còn lại không? Hãy dùng phương pháp IQR fence.",
+          "expected_tool": "detect_anomalies",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Có, có **1 khoản vay** vượt ngưỡng IQR fence; giá trị cao nhất là **590,820** so với ngưỡng trên **426,537**.\n\n- ⚠ Vượt fence — Khoản vay **loan_id 6534** có amount **590,820**, cao hơn upper fence **426,537** khoảng **164,283**.\n- 📅 Phần đuôi cao — Các khoản tiếp theo như **566,640**, **541,200**, **538,500** cũng nằm khá sát ngưỡng, cho thấy phân phối có đuôi phải dài.\n- → Bối cảnh phân vị — Q1 = **66,732**, Q3 = **210,654**, IQR = **143,922**; mức “bình thường cao” đã khá rộng, nên chỉ các khoản thật sự lớn mới bị gắn cờ.\n- ↓ Nhóm trạng thái — Các khoản lớn bất thường này chủ yếu rơi vào trạng thái **C** và **D**, nên có thể cần kiểm tra thêm theo quy trình phê duyệt hoặc mục đích vay.",
+          "final_answer_present": true,
+          "tool_errors": [
+            "analysis tool error: SQL failed: function round(double precision, integer) does not exist LINE 14:        round((t.\"amount\"::numeric - f.q3) / NULLIF(f.iqr, 0)...                 ^ HINT:  No function "
+          ],
+          "elapsed_seconds": 8.34
+        },
+        {
+          "question_id": 3,
+          "question": "Quận (district) nào có số lượng tài khoản cao bất thường so với các quận khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận có số lượng tài khoản cao bất thường nhất là **Hl.m. Praha** với **554 tài khoản**, vượt rất xa so với nhóm còn lại.\n\n- ⚠ Mức lệch lớn — Praha đứng đầu với **554**, cao hơn quận kế tiếp **Karvina (152)** khoảng **3,7 lần**.\n- ↑ Nhóm dẫn đầu rõ rệt — Sau Praha, các quận còn lại giảm mạnh và chủ yếu nằm trong vùng **40–150 tài khoản**, cho thấy Praha là một outlier.\n- → Phân bố không đều — Phần lớn quận có số tài khoản quanh **45–55**, nên khoảng cách của Praha so với mặt bằng chung là rất lớn.\n- 📅 Kết luận theo nhóm quận — Nếu coi “bất thường” là vượt trội so với các quận khác, **Hl.m. Praha** là quận nổi bật nhất.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.82
+        },
+        {
+          "question_id": 4,
+          "question": "Loại giao dịch (k_symbol) nào có tổng amount cao bất thường so với các loại còn lại?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "detect_anomalies"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tổng **amount** theo loại giao dịch có một nhóm **bất thường rõ rệt**: **productid = 2** với **15,230**, cao vượt trội so với các loại còn lại.\n\n⚠ Nhóm vượt chuẩn — `productid = 2` có z-score **5.071**, tức là cao hơn mặt bằng chung của các nhóm một cách rất đáng kể.\n\n→ Mức độ lệch lớn — Đây không phải biến động nhỏ; theo ngưỡng z-score, nhóm này nằm xa phân phối bình thường của tổng amount theo `productid`.\n\n📅 Kết luận thực hành — Nếu đây là mã loại giao dịch thực tế, nên kiểm tra riêng logic ghi nhận, khuyến mãi, hoặc khả năng dữ liệu bị dồn vào một mã sản phẩm/giao dịch.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.69
+        },
+        {
+          "question_id": 5,
+          "question": "Tổng giá trị giao dịch tháng gần nhất thay đổi thế nào so với tháng trước?",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "compare_periods",
+            "compare_periods"
+          ],
+          "specialized_tools_called": [
+            "compare_periods",
+            "compare_periods"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tổng giá trị giao dịch tháng gần nhất **tăng 22.853.536** so với tháng trước, tương ứng **+15,35%**.\n\n📅 So sánh theo tháng — tháng gần nhất là **171.697.526**, tháng trước là **148.843.990**.\n\n↑ Tăng trưởng rõ rệt — mức tăng hơn 22,85 triệu cho thấy hoạt động giao dịch tháng gần nhất mạnh hơn tháng trước.  \n→ Đà tăng khá ổn định — dữ liệu 3 tháng gần nhất cho thấy xu hướng tháng 12 cao hơn tháng 11, và tháng 11 gần tương đương tháng 10.  \n⚠ Lưu ý dữ liệu — phép so sánh này dựa trên bảng `trans`; nếu bạn muốn, tôi có thể tách tiếp tăng/giảm theo loại giao dịch, tài khoản hoặc ngân hàng để tìm nguyên nhân chính.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 9.97
+        },
+        {
+          "question_id": 6,
+          "question": "So sánh số lượng tài khoản mới mở theo từng năm trong dữ liệu.",
+          "expected_tool": "compare_periods",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql",
+            "make_chart"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Số tài khoản mới mở biến động theo năm, thấp nhất vào **1994 (439)** và cao nhất vào **1996 (1.363)**.\n\n```chart\n{\"title\":\"Số tài khoản mới mở theo năm\",\"type\":\"bar\",\"data\":[{\"label\":\"1993\",\"value\":1139.0},{\"label\":\"1994\",\"value\":439.0},{\"label\":\"1995\",\"value\":661.0},{\"label\":\"1996\",\"value\":1363.0},{\"label\":\"1997\",\"value\":898.0}],\"value_format\":\"number\",\"color\":\"teal\",\"y_label\":\"tài khoản\"}\n```\n\n↑ **Tăng mạnh năm 1996** — số tài khoản mới mở đạt **1.363**, tăng **702** so với 1995, là mức cao nhất toàn kỳ.  \n↓ **Giảm sâu năm 1994** — chỉ **439** tài khoản, giảm **700** so với 1993, phản ánh một cú chững rõ rệt.  \n↘ **Năm 1997 hạ nhiệt** — còn **898** tài khoản, giảm **465** so với 1996 nhưng vẫn cao hơn 1994–1995.  \n📅 **Xu hướng chung** — giai đoạn **1993–1997** không tăng đều mà dao động mạnh, với một đáy ở 1994 và đỉnh ở 1996.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 8.62
+        },
+        {
+          "question_id": 7,
+          "question": "Tổng tiền cho vay (loan amount) quý này so với quý trước thay đổi ra sao?",
+          "expected_tool": "compare_periods",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "compare_periods"
+          ],
+          "specialized_tools_called": [
+            "compare_periods"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tổng tiền cho vay quý này đã **giảm 2,315,748** so với quý trước, tương đương **-37.73%**.\n\n- ↓ Quy mô giảm rõ rệt — quý gần nhất ghi nhận **3,822,216** so với **6,137,964** ở quý trước.\n- 📅 Mốc thời gian — so sánh giữa **1998-10-01** và **1998-07-01** cho thấy xu hướng giảm mạnh theo quý.\n- → Bối cảnh — dữ liệu còn cho thấy quý 1998-04-01 cao hơn nữa (**6,821,328**), nên mức giảm hiện tại là một phần của xu hướng đi xuống gần đây.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.92
+        },
+        {
+          "question_id": 8,
+          "question": "So sánh số lượng giao dịch tháng gần nhất với tháng trước, chia theo từng loại type.",
+          "expected_tool": "compare_periods",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "compare_periods",
+            "make_chart"
+          ],
+          "specialized_tools_called": [
+            "compare_periods"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Tổng số giao dịch tháng gần nhất giảm nhẹ so với tháng trước, chủ yếu do **VYDAJ giảm 1.493**, trong khi **PRIJEM giảm 295** và **VYBER gần như không đổi**.\n\n```chart\n{\"title\":\"Giao dịch tháng gần nhất vs tháng trước theo type\",\"type\":\"bar\",\"data\":[{\"label\":\"VYDAJ\",\"value\":13654.0,\"highlight\":true},{\"label\":\"PRIJEM\",\"value\":9447.0},{\"label\":\"VYBER\",\"value\":452.0}],\"value_format\":\"number\",\"color\":\"gold\",\"y_label\":\"Số giao dịch\"}\n```\n\n↓ VYDAJ giảm mạnh nhất — từ **15.147** xuống **13.654**, tương ứng **-1.493 giao dịch**; đây là nguồn giảm chính của toàn bộ biến động.  \n↓ PRIJEM giảm nhẹ — từ **9.742** xuống **9.447**, giảm **-295 giao dịch**, ảnh hưởng nhỏ hơn nhiều so với VYDAJ.  \n→ VYBER ổn định — giữ nguyên ở **452 giao dịch**, cho thấy nhóm này không tạo ra biến động đáng kể.  \n📅 Góc nhìn tháng — so với tháng trước, cơ cấu biến động nghiêng về giảm ở các type giao dịch thường xuyên, đặc biệt là VYDAJ.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 9.05
+        },
+        {
+          "question_id": 9,
+          "question": "Giữa hai tháng gần nhất, loại k_symbol nào đóng góp lớn nhất vào sự thay đổi tổng amount giao dịch?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "decompose_change"
+          ],
+          "specialized_tools_called": [
+            "decompose_change"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Trong hai tháng gần nhất, **k_symbol không xác định (NULL/không gán)** là nhóm đóng góp lớn nhất vào biến động tổng amount, với **+147,437,357** ở tháng gần nhất và **-124,483,196** ở tháng trước.\n\n- ↑ **Đóng góp lớn nhất** — Nhóm `NULL` tạo ra biến động ròng lớn nhất, chiếm **54.18%** tổng mức thay đổi tuyệt đối giữa hai tháng.\n- ↓ **Nhóm giảm mạnh thứ hai** — Một nhóm `NULL` khác ở tháng trước không còn xuất hiện ở tháng gần nhất, đóng góp **45.74%** vào thay đổi; điều này cho thấy phần lớn biến động đến từ việc dịch chuyển giữa các bản ghi có/không có `k_symbol`.\n- → **Các mã còn lại khá ổn định** — `SIPO` gần như đi ngang (**-52,658**), `UROK` tăng nhẹ (**+36,705**), `UVER` tăng nhẹ (**+27,405**); các nhóm này chỉ chiếm phần rất nhỏ trong thay đổi tổng.\n- ⚠ **Lưu ý chất lượng dữ liệu** — Vì `NULL` đứng đầu cả tăng lẫn giảm, khả năng cao biến động chính đến từ dữ liệu thiếu/không gán `k_symbol`, nên cần kiểm tra lại quy trình nhập liệu hoặc phân loại giao dịch.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.98
+        },
+        {
+          "question_id": 10,
+          "question": "So với năm trước, loại giao dịch (type) nào đóng góp lớn nhất vào thay đổi tổng amount?",
+          "expected_tool": "decompose_change",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "get_schema",
+            "execute_sql",
+            "execute_sql",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Loại giao dịch **type_id = 2** đóng góp lớn nhất vào thay đổi tổng amount so với năm trước, với **+15,230** so với **0** ở năm trước.\n\n- ↑ Đóng góp áp đảo — type_id **2** chiếm phần lớn mức tăng tuyệt đối, bỏ xa các type còn lại.\n- ↑ Nhóm tăng mới nổi — các type **9, 5, 317** cũng tăng nhưng quy mô nhỏ hơn nhiều, lần lượt **+1,120**, **+1,045**, **+817**.\n- ⚠ Nền so sánh năm trước bằng 0 — vì nhiều type không có amount ở năm trước, % thay đổi không tính được; nên đọc theo **mức tăng tuyệt đối** sẽ đáng tin hơn.\n- 📅 Cần lưu ý định danh type — trong bảng hiện tại không có bảng tra cứu nhãn cho `type_id`, nên kết quả đang ở mức mã số `productid/type_id` chứ chưa đổi sang tên nghiệp vụ.",
+          "final_answer_present": true,
+          "tool_errors": [
+            "SQL error: column \"type\" does not exist LINE 2:        type,                ^ HINT:  Perhaps you meant to reference the column \"transactions_1k.time\"."
+          ],
+          "elapsed_seconds": 11.85
+        },
+        {
+          "question_id": 11,
+          "question": "Quận nào đóng góp nhiều nhất vào sự thay đổi số lượng tài khoản mới giữa hai năm gần nhất?",
+          "expected_tool": "decompose_change",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "compare_periods",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [
+            "compare_periods"
+          ],
+          "expected_tool_used": false,
+          "routing_correct": false,
+          "final_answer": "Quận **65** đóng góp nhiều nhất vào thay đổi số lượng tài khoản mới giữa hai năm gần nhất, với mức tăng **+6 tài khoản** (**+100%** so với năm trước).\n\n↓ Đóng góp lớn nhất — Quận 65 tăng từ **6** lên **12** tài khoản mới, là mức tăng tuyệt đối cao nhất trong các quận.  \n↓ Nhóm giảm mạnh hơn — Nhiều quận khác lại giảm đáng kể, nổi bật là quận **1 (-43)**, **74 (-27)** và **54 (-18)**, nên xu hướng chung vẫn nghiêng về giảm.  \n📅 Bối cảnh năm gần nhất — Kết quả được so sánh giữa **2 năm gần nhất** trong bảng `account`, tính theo số lượng tài khoản phát sinh trong từng năm.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 7.49
+        },
+        {
+          "question_id": 12,
+          "question": "Tài khoản nào có số dư trung bình (balance) cao bất thường so với mặt bằng chung của các tài khoản khác?",
+          "expected_tool": "detect_anomalies",
+          "target_table": "trans",
+          "tools_called": [
+            "get_schema",
+            "detect_anomalies"
+          ],
+          "specialized_tools_called": [
+            "detect_anomalies"
+          ],
+          "expected_tool_used": true,
+          "routing_correct": true,
+          "final_answer": "Có một nhóm **10 tài khoản** có balance trung bình cao bất thường, dẫn đầu là **account_id 8212** với **81,192.82**.\n\n⚠ Mức bất thường — Các tài khoản này đều có z-score từ **2.59** đến **2.94**, cao hơn đáng kể so với mặt bằng chung của các tài khoản khác.\n\n→ Nhóm dẫn đầu — Ngoài **8212**, các account **4321, 10711, 1919, 437** cũng nằm trong vùng bất thường cao.\n\n📅 Mẫu hình tổng quát — Danh sách này được tính trên **balance trung bình theo account_id** trong bảng giao dịch `trans`, nên phản ánh mức dư bình quân của từng tài khoản qua các giao dịch ghi nhận.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 6.85
+        },
+        {
+          "question_id": 13,
+          "question": "Có bao nhiêu khoản vay đang trong trạng thái 'A' (đã hoàn thành đúng hạn)?",
+          "expected_tool": "execute_sql_only",
+          "target_table": "loan",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "Có **203** khoản vay đang ở trạng thái **'A'** (đã hoàn thành đúng hạn).",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 5.39
+        },
+        {
+          "question_id": 14,
+          "question": "Liệt kê 5 quận có nhiều tài khoản nhất, kèm tên quận và số lượng tài khoản.",
+          "expected_tool": "execute_sql_only",
+          "target_table": "account",
+          "tools_called": [
+            "get_schema",
+            "execute_sql"
+          ],
+          "specialized_tools_called": [],
+          "expected_tool_used": false,
+          "routing_correct": true,
+          "final_answer": "5 quận có nhiều tài khoản nhất là **north Moravia (793)**, **south Moravia (778)**, **central Bohemia (574)**, **Prague (554)** và **east Bohemia (544)**.\n\n- ↑ **North Moravia dẫn đầu** — có **793 tài khoản**, nhỉnh hơn South Moravia **15 tài khoản**.\n- ↑ **Hai quận top 1–2 khá sát nhau** — North Moravia và South Moravia gần như ngang ngửa, cho thấy phân bố tài khoản tập trung ở hai khu vực này.\n- → **Nhóm kế tiếp giảm rõ** — từ **778** xuống **574** ở vị trí thứ 3, chênh **204 tài khoản** so với hạng 2.\n- ↓ **Top 5 không quá lệch dài** — Prague và East Bohemia lần lượt có **554** và **544** tài khoản, bám sát nhau ở cuối bảng.",
+          "final_answer_present": true,
+          "tool_errors": [],
+          "elapsed_seconds": 4.56
+        }
+      ]
+    }
+  ]
+}

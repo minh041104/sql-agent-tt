@@ -17,10 +17,35 @@ Tài liệu này giúp đọc nhanh phần agent trong repo.
 
 ## Agent profiles
 
-- `src/pipelines/agents/`: khai báo agent profile và builder.
+- `src/pipelines/agents/profiles.py`: khai báo profile (name, description, prompt, model, temperature).
+- `src/pipelines/agents/registry.py`: factory `build_agent_by_name(name)` map name → builder.
 - `src/pipelines/agents/prompts/`: system prompt theo từng agent.
-- `src/pipelines/agents/tools/`: tool đọc schema, chạy SQL, phân tích kết quả.
-- `src/pipelines/agents/nodes/`: node/helper cho pipeline agent.
+- `src/pipelines/agents/tools/`:
+  - `sql_tools` (`get_schema`, `execute_sql`) — schema introspection + read-only SQL.
+  - `chart_tools` (`make_chart`) — render fenced ```chart``` block cho UI.
+  - `analysis_tools` (`detect_anomalies`, `compare_periods`, `decompose_change`) — deterministic SQL templates cho 3 pattern phân tích phổ biến (zscore/IQR outlier, MoM/YoY delta, contribution decomposition). Tất cả identifier validate qua regex `^[A-Za-z_][A-Za-z0-9_]*$`, agg/period/method qua allow-list, không đi qua guardrails (template cố định, read-only).
+- `src/pipelines/agents/nodes/`: builder cho từng agent.
+  - `sql_agent.py` — ReAct SQL agent (baseline scaffold).
+  - `sql_agent_with_retry.py` — wrap `sql_agent` trong outer LangGraph self-correction loop (state: `messages`/`retry_count`/`error_history`; max 3 retries; explicit reminder prompt sau mỗi lỗi `execute_sql`). Dùng cho ablation đo đóng góp của L3 outer retry.
+  - `analysis_agent.py` — ReAct với SQL + chart + analysis_tools. Hai flag ablation:
+    - `enable_analysis_tools=False` → giả lập "analysis-without-specialized-tools" baseline (chỉ get_schema/execute_sql/make_chart).
+    - `enable_few_shot=True` → append `ANALYSIS_FEW_SHOT_BLOCK` (7 ví dụ trên schema `sql_agents`) vào prompt. Dùng cho ablation đo đóng góp của few-shot routing.
+  - `schema_advisor_agent.py`, `brainstorm_agent.py` — specialist khác.
+
+## Prompts
+
+- `src/pipelines/agents/prompts/starter.py` — `STARTER_SYSTEM_PROMPT` cho `sql_agent`.
+- `src/pipelines/agents/prompts/analysis.py` — `ANALYSIS_SYSTEM_PROMPT` (main) + `ANALYSIS_FEW_SHOT_BLOCK` (7 ví dụ tool-routing trên schema `sql_agents`, KHÔNG dùng schema BIRD financial để tránh leak). Inject qua `build_analysis_agent(enable_few_shot=True)`.
+- `src/pipelines/agents/prompts/{orchestrator, schema_advisor, brainstorm, sql}.py` — prompts cho specialist khác.
+
+## Observability (LangSmith tracing)
+
+- `src/core/observability.py` — `langsmith_trace` context manager + `build_runnable_config` helper + `flush_observability` finalizer.
+- Env: `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` (app), `LANGSMITH_BENCHMARK_PROJECT` (benchmark).
+- Wired vào:
+  - `main.py` (FastAPI app runtime).
+  - `scripts/benchmark/run.py` (Spider/BIRD harness, per-system rich metadata).
+  - `scripts/manual_test_analysis.py` (compound task benchmark, per-question tags `qid:N`, `condition:X`, `expected_tool:Y`).
 
 ## Database adapter
 

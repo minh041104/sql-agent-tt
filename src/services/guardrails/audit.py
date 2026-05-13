@@ -52,14 +52,16 @@ class GuardrailAuditRepository:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            try:
-                asyncio.run(coro)
-            except Exception as exc:
-                logger.warning("guardrail audit failed: %s", exc)
-                return None
-        else:
-            task = loop.create_task(coro)
-            task.add_done_callback(_log_task_failure)
+            # No running event loop (e.g. sync CLI / smoke test context). The
+            # async connection pool is bound to a loop that doesn't exist
+            # here, and ``asyncio.run`` would create a one-shot loop that
+            # breaks pool teardown. Drop the audit silently — runtime/server
+            # contexts always have a running loop and reach the else branch.
+            coro.close()
+            logger.debug("guardrail audit skipped: no running event loop")
+            return None
+        task = loop.create_task(coro)
+        task.add_done_callback(_log_task_failure)
         return event_id
 
     async def _write_event(

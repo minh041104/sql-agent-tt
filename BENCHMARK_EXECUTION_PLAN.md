@@ -1,6 +1,12 @@
 ﻿# Kế hoạch chạy benchmark
 
-Benchmark dùng để so sánh chất lượng route, sinh SQL, chạy tool, trả lời phân tích và độ ổn định streaming của SQL Agents. Tài liệu này mô tả cách chạy benchmark theo repo hiện tại.
+Benchmark dùng để so sánh chất lượng route, sinh SQL, chạy tool, trả lời phân tích và độ ổn định streaming của SQL Agents. Tài liệu này mô tả benchmark **smoke / acceptance** chạy thủ công trước khi release.
+
+> **Cho benchmark khoá luận** xem [scripts/benchmark/README.md](scripts/benchmark/README.md):
+> - **Loại A** (Spider/BIRD output-correctness, đo execution accuracy): manifest TOML qua `run_experiment.py`. Setup: [docs/BENCHMARK_SETUP.md](docs/BENCHMARK_SETUP.md).
+> - **Loại B** (Compound analytical task, đo tool routing): `scripts.manual_test_analysis --dataset bird_financial --ablation`. Báo cáo: [reports/analysis_compound_task_report.md](reports/analysis_compound_task_report.md).
+>
+> Cả hai khác mục tiêu file này (acceptance test trước release).
 
 ## Mục tiêu
 

@@ -1,15 +1,23 @@
-"""
-Spider benchmark harness — runs one or more benchmark systems over a subset of
-the Spider dev set and writes per-question results to JSONL.
+"""Benchmark harness — runs one or more benchmark systems over a slice of a
+benchmark dataset (Spider or BIRD) and writes per-question results to JSONL.
 
 Each selected system is evaluated on the same question set. Supported systems
 are resolved from ``scripts.benchmark.systems`` and currently include the SQL
 agent profiles plus the single-LLM baseline.
 
+Datasets are pluggable via :mod:`scripts.benchmark.datasets` — the runner
+itself is dataset-agnostic.
+
 Usage::
 
+    # Spider
     python -m scripts.benchmark.run --db-id concert_singer --limit 20
     python -m scripts.benchmark.run --db-id concert_singer --systems sql_agent_starter,baseline_v1
+
+    # BIRD MINIDEV (each BIRD DB is a Postgres schema)
+    python -m scripts.benchmark.run --dataset bird --db-id formula_1 --limit 20
+
+    # List available systems
     python -m scripts.benchmark.run --list-systems
 """
 from __future__ import annotations
@@ -30,6 +38,12 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from scripts.benchmark.comparison_report import DEFAULT_COMPARISON_PATH, update_comparison_report
+from scripts.benchmark.datasets import (
+    BenchmarkDataset,
+    BirdDataset,
+    QuestionSpec,
+    SpiderDataset,
+)
 from scripts.benchmark.systems import (
     BenchmarkSystemSpec,
     list_benchmark_systems,
@@ -41,6 +55,7 @@ from src.adapters.database import (
     QueryResult,
     SchemaIntrospector,
 )
+from src.domains.database import SchemaInfo
 from src.core.observability import (
     build_runnable_config,
     flush_observability,
@@ -60,8 +75,9 @@ load_dotenv(override=True)
 logger = logging.getLogger(__name__)
 
 DEFAULT_SPIDER_ROOT = Path("data/spider")
+DEFAULT_BIRD_ROOT = Path("data/minidev")
 DEFAULT_RESULTS_DIR = Path("benchmark_results")
-BENCHMARK_SCHEMA_VERSION = 2
+BENCHMARK_SCHEMA_VERSION = 3  # bumped: records now include dataset_kind / difficulty
 
 BASELINE_PROMPT = """You are a SQL expert. Given the following PostgreSQL schema:
 
@@ -97,13 +113,15 @@ class RunOutcome:
 @dataclass
 class QuestionResult:
     db_id: str
-    question_id: int
+    question_id: int | str | None
     question: str
     gold_sql: str
     gold_rows: list[list[Any]]
     gold_columns: list[str]
     gold_error: str | None
     benchmark_version: int
+    dataset_kind: str
+    difficulty: str | None
     system_names: list[str]
     systems: dict[str, RunOutcome]
 
@@ -122,10 +140,9 @@ def execution_match(
     gold: QueryResult | None,
     gold_sql: str,
 ) -> bool:
-    """
-    Execution accuracy check.
+    """Execution accuracy check.
 
-    - Order-sensitive compare if gold SQL contains ORDER BY.
+    - Order-sensitive compare if gold SQL contains ``ORDER BY``.
     - Order-insensitive compare otherwise.
     - Column labels are ignored; only the tuple of values matters, keyed by
       positional order in each row.
@@ -143,7 +160,7 @@ def execution_match(
 
 
 def safe_execute(client: PostgresClient, sql: str) -> tuple[QueryResult | None, str | None]:
-    """Run ``sql`` read-only and return (result, error) — never raises."""
+    """Run ``sql`` read-only and return ``(result, error)`` — never raises."""
     try:
         return client.execute_sql(sql, limit=500), None
     except Exception as exc:
@@ -151,30 +168,21 @@ def safe_execute(client: PostgresClient, sql: str) -> tuple[QueryResult | None, 
 
 
 def preprocess_gold_sql(sql: str) -> str:
+    """Backward-compatible Spider gold-SQL preprocessing.
+
+    Kept as a top-level export so existing tests and external callers keep
+    working. New code should call ``SpiderDataset().preprocess_gold_sql``.
     """
-    Rewrite Spider's SQLite-style double-quoted string literals to Postgres
-    single quotes. Spider gold SQL contains things like
-    ``WHERE Region = "Caribbean"`` which SQLite parses as a string but
-    Postgres parses as a (usually non-existent) identifier.
+    from scripts.benchmark.datasets import _spider_preprocess_gold_sql
 
-    We only touch ``"..."`` that looks like a literal: no embedded double
-    quotes and not already followed by ``.`` (which would indicate a
-    qualified identifier like ``"Stadium"."id"``).
-    """
-
-    def _replace(match: re.Match[str]) -> str:
-        inner = match.group(1)
-        return "'" + inner.replace("'", "''") + "'"
-
-    return re.sub(r'"([^"]*)"(?!\s*\.)', _replace, sql)
+    return _spider_preprocess_gold_sql(sql)
 
 
 def extract_sql_from_agent(messages: list[Any]) -> str:
-    """
-    Return the last SQL that the agent actually asked the tool to execute.
+    """Return the last SQL the agent asked the tool to execute.
 
-    We walk the message list backwards and return the ``query`` argument of
-    the most recent ``execute_sql`` tool call.
+    Walks messages backwards and returns the ``query`` argument of the most
+    recent ``execute_sql`` tool call.
     """
     for msg in reversed(messages):
         tool_calls = getattr(msg, "tool_calls", None) or []
@@ -276,7 +284,11 @@ def run_baseline_system(
     trace_metadata: dict[str, Any] | None = None,
 ) -> RunOutcome:
     resolved_model = model or os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
-    llm = ChatOpenAI(model=resolved_model, temperature=0.1)
+    # Temperature is read from SQL_AGENT_TEMPERATURE so the baseline matches
+    # the agent's sampling settings. Set SQL_AGENT_TEMPERATURE=0.0 for
+    # reproducible benchmark runs.
+    temperature = float(os.environ.get("SQL_AGENT_TEMPERATURE", "0.1"))
+    llm = ChatOpenAI(model=resolved_model, temperature=temperature)
     prompt = BASELINE_PROMPT.format(schema=schema_markdown, question=question)
     invoke_config = build_runnable_config(
         run_name="benchmark:baseline_v1",
@@ -371,23 +383,13 @@ def finalize_outcome(
 # ---------------------------------------------------------------------------
 
 
-def load_spider_questions(spider_root: Path, db_id: str, limit: int | None) -> list[dict]:
-    dev_path = spider_root / "dev.json"
-    if not dev_path.exists():
-        raise FileNotFoundError(f"Spider dev.json not found at {dev_path}")
-    with dev_path.open(encoding="utf-8") as file:
-        questions = json.load(file)
-    filtered = [q for q in questions if q["db_id"] == db_id]
-    if limit:
-        filtered = filtered[:limit]
-    return filtered
-
-
 def write_run_metadata(
     meta_path: Path,
     *,
+    dataset_kind: str,
     db_id: str,
     pg_dbname: str,
+    schema_name: str,
     model: str | None,
     limit: int | None,
     system_names: list[str],
@@ -396,8 +398,10 @@ def write_run_metadata(
     metadata = {
         "benchmark_version": BENCHMARK_SCHEMA_VERSION,
         "created_at_unix": int(time.time()),
+        "dataset_kind": dataset_kind,
         "db_id": db_id,
         "pg_dbname": pg_dbname,
+        "schema_name": schema_name,
         "model_override": model,
         "limit": limit,
         "systems": system_names,
@@ -411,10 +415,10 @@ def write_run_metadata(
 
 
 def run_benchmark(
-    db_id: str,
-    spider_root: Path,
-    results_dir: Path,
     *,
+    dataset: BenchmarkDataset,
+    db_id: str,
+    results_dir: Path,
     limit: int | None = None,
     model: str | None = None,
     systems: str | None = None,
@@ -425,33 +429,53 @@ def run_benchmark(
 ) -> Path:
     selected_systems = resolve_benchmark_systems(systems)
     system_names = [spec.name for spec in selected_systems]
-    pg_dbname = f"spider_{db_id}"
+    pg_dbname = dataset.postgres_dbname(db_id)
+    schema = dataset.schema_name(db_id)
     resolved_trace_project = trace_project or get_langsmith_project("benchmark")
-    client = PostgresClient(dbname=pg_dbname)
+
+    client = dataset.make_client(db_id)
     try:
         client.check_connection()
     except DatabaseConnectionError as exc:
-        raise RuntimeError(f"Benchmark database '{pg_dbname}' is unavailable. {exc}") from exc
-    schema_markdown = SchemaIntrospector(client).introspect("public").to_markdown()
+        raise RuntimeError(
+            f"Benchmark database '{pg_dbname}' (schema '{schema}') is unavailable. {exc}"
+        ) from exc
+    schema_info = SchemaIntrospector(client).introspect(schema)
+    # When the dataset publishes a per-db_id table allowlist (BIRD does — its
+    # 11 logical DBs share one Postgres ``public`` schema), trim the schema
+    # markdown to only the relevant tables. Otherwise the baseline sees all
+    # 75 BIRD tables in one prompt and confuses table-name lookups across
+    # unrelated databases. Spider returns ``None`` here so behavior is
+    # unchanged for it.
+    allowed = dataset.allowed_tables(db_id)
+    if allowed:
+        allowed_lc = {name.lower() for name in allowed}
+        filtered_tables = [t for t in schema_info.tables if t.name.lower() in allowed_lc]
+        schema_info = SchemaInfo(schema=schema_info.schema, tables=filtered_tables)
+    schema_markdown = schema_info.to_markdown()
 
-    questions = load_spider_questions(spider_root, db_id, limit)
+    questions = dataset.load_questions(db_id, limit)
     if not questions:
-        raise RuntimeError(f"No Spider questions found for db_id={db_id}")
+        raise RuntimeError(
+            f"No {dataset.name} questions found for db_id={db_id}"
+        )
 
     results_dir.mkdir(parents=True, exist_ok=True)
-    out_path = results_dir / f"{db_id}_{int(time.time())}.jsonl"
+    out_path = results_dir / f"{dataset.name}_{db_id}_{int(time.time())}.jsonl"
     meta_path = out_path.with_suffix(".meta.json")
     write_run_metadata(
         meta_path,
+        dataset_kind=dataset.name,
         db_id=db_id,
         pg_dbname=pg_dbname,
+        schema_name=schema,
         model=model,
         limit=limit,
         system_names=system_names,
         langsmith_project=resolved_trace_project,
     )
 
-    print(f"Running {len(questions)} questions against {pg_dbname} -> {out_path}")
+    print(f"[{dataset.name}] {len(questions)} questions on {pg_dbname}.{schema} -> {out_path}")
     print(f"Systems: {', '.join(system_names)}")
 
     name_width = max(len(name) for name in system_names)
@@ -459,27 +483,30 @@ def run_benchmark(
     try:
         with out_path.open("w", encoding="utf-8") as out_file:
             for idx, q in enumerate(questions):
-                question = q["question"]
-                gold_sql = q["query"]
+                rendered_question = dataset.render_question(q)
+                gold_sql = q.gold_sql
 
-                print(f"\n[{idx + 1}/{len(questions)}] {question}")
+                difficulty_str = f" [{q.difficulty}]" if q.difficulty else ""
+                print(f"\n[{idx + 1}/{len(questions)}]{difficulty_str} {q.question_text}")
 
-                gold_sql_exec = preprocess_gold_sql(gold_sql)
+                gold_sql_exec = dataset.preprocess_gold_sql(gold_sql)
                 gold_result, gold_error = safe_execute(client, gold_sql_exec)
 
                 system_outcomes: dict[str, RunOutcome] = {}
                 for spec in selected_systems:
                     system_trace_tags = merge_tags(
-                        ["benchmark", "spider", db_id, spec.kind, spec.name],
+                        ["benchmark", dataset.name, db_id, spec.kind, spec.name],
                         trace_tags,
                     )
                     system_trace_metadata = merge_metadata(
                         {
                             "entrypoint": "scripts.benchmark.run",
-                            "dataset": "spider",
+                            "dataset": dataset.name,
                             "db_id": db_id,
                             "pg_dbname": pg_dbname,
-                            "question_id": idx,
+                            "schema_name": schema,
+                            "question_id": q.question_id if q.question_id is not None else idx,
+                            "difficulty": q.difficulty or "",
                             "system_name": spec.name,
                             "system_kind": spec.kind,
                             "benchmark_version": BENCHMARK_SCHEMA_VERSION,
@@ -491,7 +518,7 @@ def run_benchmark(
                     outcome = run_system(
                         spec,
                         client=client,
-                        question=question,
+                        question=rendered_question,
                         schema_markdown=schema_markdown,
                         model=model,
                         trace_project=resolved_trace_project,
@@ -515,13 +542,15 @@ def run_benchmark(
 
                 record = QuestionResult(
                     db_id=db_id,
-                    question_id=idx,
-                    question=question,
+                    question_id=q.question_id if q.question_id is not None else idx,
+                    question=q.question_text,
                     gold_sql=gold_sql,
                     gold_rows=_rows_to_tuples(gold_result.rows, gold_result.columns) if gold_result else [],
                     gold_columns=gold_result.columns if gold_result else [],
                     gold_error=gold_error,
                     benchmark_version=BENCHMARK_SCHEMA_VERSION,
+                    dataset_kind=dataset.name,
+                    difficulty=q.difficulty,
                     system_names=system_names,
                     systems=system_outcomes,
                 )
@@ -538,14 +567,34 @@ def run_benchmark(
     return out_path
 
 
+def _build_dataset_from_args(args: argparse.Namespace) -> BenchmarkDataset:
+    if args.dataset == "spider":
+        return SpiderDataset(root=args.spider_root)
+    if args.dataset == "bird":
+        return BirdDataset(bird_root=args.bird_root)
+    raise SystemExit(f"Unsupported --dataset '{args.dataset}'. Use 'spider' or 'bird'.")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the Spider benchmark across one or more systems.")
-    parser.add_argument("--db-id", help="Spider database id to benchmark.")
+    parser = argparse.ArgumentParser(description="Run a benchmark across one or more systems.")
+    parser.add_argument(
+        "--dataset",
+        choices=("spider", "bird"),
+        default="spider",
+        help="Benchmark dataset to use. Defaults to spider for backward compat.",
+    )
+    parser.add_argument("--db-id", help="Spider db_id, or BIRD schema name.")
     parser.add_argument(
         "--spider-root",
         type=Path,
         default=DEFAULT_SPIDER_ROOT,
-        help="Path to Spider dataset root containing 'dev.json' and 'database/'.",
+        help="Spider dataset root containing 'dev.json' and 'database/'.",
+    )
+    parser.add_argument(
+        "--bird-root",
+        type=Path,
+        default=DEFAULT_BIRD_ROOT,
+        help="BIRD MINIDEV root containing 'MINIDEV/mini_dev_postgresql.json'.",
     )
     parser.add_argument(
         "--results-dir",
@@ -581,9 +630,10 @@ def main() -> None:
     if not args.db_id:
         parser.error("--db-id is required unless --list-systems is used.")
 
+    dataset = _build_dataset_from_args(args)
     run_benchmark(
+        dataset=dataset,
         db_id=args.db_id,
-        spider_root=args.spider_root,
         results_dir=args.results_dir,
         limit=args.limit,
         model=args.model,

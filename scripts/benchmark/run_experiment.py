@@ -71,8 +71,8 @@ def run_experiment(manifest: ExperimentManifest, *, manifest_path: Path | None =
     for target in dataset_targets:
         print(f"=== Dataset {target.display_name} ===")
         result_path = run_benchmark(
+            dataset=target.dataset,
             db_id=target.db_id,
-            spider_root=target.spider_root,
             results_dir=runs_dir,
             limit=target.limit,
             model=manifest.model,

@@ -17,6 +17,7 @@ class ExperimentDatasetSpec:
     db_id: str
     limit: int | None = None
     spider_root: Path = Path("data/spider")
+    bird_root: Path = Path("data/minidev")
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class ExperimentManifest:
                 "db_id": dataset.db_id,
                 "limit": dataset.limit,
                 "spider_root": str(dataset.spider_root),
+                "bird_root": str(dataset.bird_root),
             }
             for dataset in self.datasets
         ]
@@ -100,5 +102,6 @@ def _parse_dataset_spec(data: Any, *, path: Path) -> ExperimentDatasetSpec:
         db_id=str(data["db_id"]),
         limit=int(data["limit"]) if data.get("limit") is not None else None,
         spider_root=Path(str(data.get("spider_root", "data/spider"))),
+        bird_root=Path(str(data.get("bird_root", "data/minidev"))),
     )
 

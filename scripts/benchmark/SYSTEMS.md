@@ -1,66 +1,73 @@
 # Hệ thống benchmark
 
-Tài liệu này mô tả cách định nghĩa các hệ thống được benchmark trong `scripts/benchmark/systems.py`.
+Tài liệu này mô tả các hệ thống được benchmark trong `scripts/benchmark/systems.py` và cách thêm system mới.
 
-## Khái niệm system
+## Hệ thống hiện có
 
-Một system là một cách trả lời câu hỏi natural language to SQL. System nhận câu hỏi, schema context và cấu hình chạy; sau đó trả về SQL hoặc kết quả lỗi.
+Auto-registered trong `systems.py`:
 
-Ví dụ system:
+| Tên | Kind | Mô tả |
+|---|---|---|
+| `baseline_v1` | `baseline` | Single-LLM zero-shot. Schema markdown được pre-inject vào prompt, không tool. Không có exploration. |
+| `sql_agent_starter` | `agent` | ReAct agent với 2 tools: `get_schema(table_filter)` + `execute_sql(query)`. Default cho user-facing SQL chat. |
+| `sql_agent_with_retry` | `agent` | `sql_agent_starter` wrap trong outer LangGraph: validate → retry với explicit reminder nếu `execute_sql` lỗi. Max 3 retries. Đóng góp chính là quantifiable self-correction layer. |
+| `analysis_agent` | `agent` | ReAct với `get_schema` + `execute_sql` + `make_chart` + 3 specialized analysis tools (`detect_anomalies`, `compare_periods`, `decompose_change`). Format reply theo template insight. Có 2 ablation flag: `enable_analysis_tools` (default True) và `enable_few_shot` (default False, append `ANALYSIS_FEW_SHOT_BLOCK` vào prompt). Dùng cho compound task benchmark, KHÔNG dùng cho Spider/BIRD. |
+| `schema_advisor_agent` | `agent` | Tư vấn PK/FK/index/normalization. Ít dùng cho NL2SQL benchmark. |
+| `brainstorm_agent` | `agent` | Sinh follow-up questions. Ít dùng cho NL2SQL benchmark. |
 
-- Baseline cố định.
-- SQL Agent đơn.
-- Orchestrator chọn agent.
-- Analysis Agent có tool SQL.
-- Phiên bản prompt thử nghiệm.
+## Contract
 
-## Contract đầu vào
+`BenchmarkSystemSpec` (`systems.py`):
 
-Một lần chạy benchmark nên truyền vào:
+```python
+@dataclass(frozen=True)
+class BenchmarkSystemSpec:
+    name: str                # e.g. "sql_agent_with_retry"
+    kind: str                # "baseline" | "agent"
+    description: str
+    comparison_label: str    # hiển thị trong bảng comparison
+    agent_name: str | None   # for kind=agent: profile name trong registry
+```
 
-- `question`: câu hỏi tự nhiên.
-- `db_id`: database ID.
-- `schema`: schema hoặc đường dẫn database.
-- `expected_sql`: SQL chuẩn nếu có.
-- `metadata`: thông tin phụ.
+Runner tự dispatch theo `kind`:
 
-## Contract đầu ra
+- `agent` → `run_agent_system(client, question, agent_name=spec.agent_name, ...)`
+- `baseline` → `run_baseline_system(question, schema_markdown, ...)`
 
-Một system nên trả:
+## Thêm system mới
 
-- `predicted_sql`: SQL sinh ra.
-- `answer`: câu trả lời tự nhiên nếu có.
-- `error`: lỗi nếu thất bại.
-- `latency_ms`: thời gian chạy.
-- `tool_calls`: danh sách tool call nếu có.
-- `raw`: dữ liệu debug tùy chọn.
+1. Nếu là agent profile mới: thêm vào `src/pipelines/agents/profiles.py`, register builder trong `src/pipelines/agents/registry.py`. `_build_registry` trong `systems.py` sẽ auto-pick up.
+2. Nếu là baseline mới (different prompt / different LLM stack): thêm entry vào `_build_registry` với `kind="baseline"`, viết `run_<name>_system` trong `run.py` và mở rộng `run_system` dispatcher.
 
-## Quy tắc khi thêm system mới
+## Multi-agent benchmark
 
-- Đặt tên system ổn định, dễ đọc.
-- Không hard-code secret.
-- Không phụ thuộc vào trạng thái local khó tái lập.
-- Có timeout.
-- Ghi rõ model/prompt/tool version nếu system gọi LLM.
+Hiện benchmark gọi trực tiếp 1 system per question, **bỏ qua orchestrator**. Lý do: Spider/BIRD đều là pure SQL intent, orchestrator không thêm value, chỉ tốn 1 LLM call routing.
 
-## Multi-agent
+Khi cần benchmark routing accuracy (orchestrator chọn đúng agent giữa SQL/analysis/schema/brainstorm), cần dataset riêng có nhãn intent — không phải Spider/BIRD. Ghi case_id, expected_intent, actual_intent, route_confidence theo plan trong [MULTI_AGENT_BENCHMARK_PLAN.md](../../MULTI_AGENT_BENCHMARK_PLAN.md).
 
-Khi benchmark orchestrator multi-agent, cần ghi thêm:
+## Compound task benchmark — system variants
 
-- agent được chọn.
-- route confidence nếu có.
-- số bước tool.
-- lỗi ở bước nào.
-- SQL cuối cùng đến từ agent nào.
+Cho **Loại B benchmark** (compound analytical task, đo tool routing chứ không phải SQL execution), system variants được tạo bởi `build_analysis_agent()` với 2 flag thay vì registry:
 
-Thông tin này giúp phân biệt lỗi routing với lỗi sinh SQL.
+| Variant label | `enable_analysis_tools` | `enable_few_shot` |
+|---|---|---|
+| `tools_off` | False | False |
+| `tools_on` | True | False |
+| `tools_on_few_shot` | True | True |
 
-## Kiểm thử system
+Khác với Loại A (Spider/BIRD) — variants được register trong `systems.py` — Loại B variants tạo on-the-fly trong [scripts/manual_test_analysis.py:run_condition](../manual_test_analysis.py). Không cần tạo `BenchmarkSystemSpec` riêng vì cùng 1 agent code (`analysis_agent`), chỉ khác config.
 
-Trước khi chạy dataset lớn:
+## Smoke test trước khi chạy lớn
 
-1. Chạy 1 đến 3 câu hỏi smoke.
-2. Kiểm tra SQL có được trả về.
-3. Kiểm tra lỗi connection.
-4. Kiểm tra evaluator đọc được output.
-5. Kiểm tra output có đủ metadata để debug.
+```bash
+uv run python -m scripts.benchmark.run --db-id concert_singer --limit 3 \
+  --systems sql_agent_with_retry,baseline_v1
+```
+
+Kiểm tra:
+
+1. Cả 2 system trả về SQL.
+2. `match=True` cho ít nhất câu đầu (nếu không, debug schema/connection).
+3. `tool_calls=2` cho agent (1 get_schema + 1 execute_sql), `tool_calls=0` cho baseline.
+4. Tokens/latency hợp lý.
+5. JSONL output chứa đầy đủ fields (predicted_sql, predicted_rows, execution_match, latency_ms, ...).

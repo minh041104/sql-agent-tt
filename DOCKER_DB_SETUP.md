@@ -2,7 +2,7 @@
 
 Repo dùng PostgreSQL cho hai mục đích khác nhau:
 
-- Database phân tích của người dùng, ví dụ `xau_news` hoặc database bạn tự kết nối.
+- Database phân tích của người dùng, ví dụ `sql_agents` (seed mẫu HR/business operations) hoặc database bạn tự kết nối.
 - Metadata DB nội bộ của app, mặc định `sql_agents_meta`, schema `app`.
 
 Hai loại dữ liệu này phải được hiểu tách biệt. SQL agent xử lý dữ liệu phân tích; auth, workspace, connection, memory, audit và dashboard nằm trong metadata DB.

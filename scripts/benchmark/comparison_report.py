@@ -84,5 +84,13 @@ def update_comparison_report_from_summary(
     content = comparison_path.read_text(encoding="utf-8")
     replacement = build_quantitative_section(summary, source_name=source_name)
     pattern = r"(?ms)^## 2\..*?(?=^## 3\.)"
-    updated = re.sub(pattern, replacement, content, count=1)
+    updated, n_subs = re.subn(pattern, replacement, content, count=1)
+    if n_subs == 0:
+        # Template doesn't have a "## 2. ... ## 3." anchor — fall back to
+        # appending the table at the end so a stale or restructured
+        # COMPARISON.md still gets the latest numbers instead of silently
+        # being skipped.
+        if not content.endswith("\n"):
+            content += "\n"
+        updated = content + "\n" + replacement
     comparison_path.write_text(updated, encoding="utf-8")

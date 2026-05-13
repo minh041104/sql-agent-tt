@@ -1,0 +1,56 @@
+
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" width="320" height="80">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0E6D3"></stop>
+      <stop offset="40%" stop-color="#C8AA6E"></stop>
+      <stop offset="100%" stop-color="#785A28"></stop>
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A8F0FF"></stop>
+      <stop offset="100%" stop-color="#0397AB"></stop>
+    </linearGradient>
+    <filter id="goldGlow">
+      <feGaussianBlur stdDeviation="2" result="blur"></feGaussianBlur>
+      <feMerge><feMergeNode in="blur"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+    </filter>
+    <filter id="tealGlow">
+      <feGaussianBlur stdDeviation="3" result="blur"></feGaussianBlur>
+      <feFlood flood-color="#0BC4E3" flood-opacity="0.4" result="color"></feFlood>
+      <feComposite in="color" in2="blur" operator="in" result="glow"></feComposite>
+      <feMerge><feMergeNode in="glow"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+    </filter>
+  </defs>
+
+  
+  <polygon points="40,8 56,17 56,35 40,44 24,35 24,17" fill="#0A1428" stroke="#785A28" stroke-width="1"></polygon>
+  
+  <polygon points="40,12 52,19 52,33 40,40 28,33 28,19" fill="none" stroke="#C8AA6E" stroke-width="0.5" opacity="0.4"></polygon>
+
+  
+  <path d="M22,6 L22,14 M22,6 L30,6" fill="none" stroke="#C8AA6E" stroke-width="1" opacity="0.7"></path>
+  
+  <path d="M58,46 L58,38 M58,46 L50,46" fill="none" stroke="#C8AA6E" stroke-width="1" opacity="0.7"></path>
+
+  
+  
+  <path d="M33,22 Q33,20 36,20 L40,20 Q43,20 43,22.5 Q43,25 40,25.5 L36,26 Q33,26.5 33,29 Q33,31.5 36,31.5 L41,31.5" fill="none" stroke="url(#goldGrad)" stroke-width="1.8" stroke-linecap="round"></path>
+  
+  <path d="M44,31.5 L47,20 L50,31.5 M45.5,27 L48.5,27" fill="none" stroke="url(#tealGrad)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#tealGlow)"></path>
+
+  
+  
+  <text x="72" y="38" font-family="Georgia, serif" font-size="22" font-weight="700" letter-spacing="3" fill="url(#goldGrad)" filter="url(#goldGlow)" style="text-transform:uppercase">SQL</text>
+  
+  <text x="72" y="55" font-family="Georgia, serif" font-size="14" font-weight="400" letter-spacing="8" fill="#A09B8C">AGENTS</text>
+
+  
+  <line x1="72" y1="41" x2="128" y2="41" stroke="#0BC4E3" stroke-width="0.75" opacity="0.5"></line>
+
+  
+  <circle cx="148" cy="46" r="1.5" fill="#785A28" opacity="0.7"></circle>
+
+  
+  <text x="158" y="50" font-family="Arial, sans-serif" font-size="8" letter-spacing="2.5" fill="#5B5A56">NL · SQL · MULTI-AGENT</text>
+</svg>
